@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>App de Lengua Española — Practica</title>
+  <style>
+    :root{--bg:#f7f7fb;--card:#ffffff;--muted:#6b7280;--accent:#4f46e5;--success:#16a34a;--danger:#dc2626}
+    *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial}
+    body{margin:0;background:var(--bg);color:#111827;padding:24px}
+    .wrap{max-width:900px;margin:0 auto}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    header h1{font-size:20px;margin:0}
+    .tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+    .tab{background:var(--card);border:1px solid #e6e7ee;padding:8px 12px;border-radius:8px;cursor:pointer}
+    .tab.active{background:linear-gradient(90deg,#4f46e5,#7c3aed);color:white;border:none}
+    .card{background:var(--card);padding:18px;border-radius:10px;border:1px solid #e6e7ee}
+    .row{display:flex;gap:12px;align-items:center}
+    .choices{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+    button.choice{padding:10px 12px;border-radius:8px;border:1px solid #e6e7ee;background:#fafafa;cursor:pointer;text-align:left}
+    .feedback{margin-top:12px;font-weight:600}
+    .small{font-size:13px;color:var(--muted)}
+    .controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .btn{padding:8px 12px;border-radius:8px;border:none;background:var(--accent);color:white;cursor:pointer}
+    .btn.secondary{background:#eef2ff;color:var(--accent);border:1px solid #e6e7ee}
+    .score{background:#f1f5f9;padding:8px;border-radius:8px;font-weight:700}
+    footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+    @media (max-width:600px){header{flex-direction:column;align-items:flex-start} .row{flex-direction:column;align-items:flex-start}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="width:48px;height:48px;border-radius:10px;background:linear-gradient(180deg,#7c3aed,#4f46e5);display:flex;align-items:center;justify-content:center;color:white;font-weight:700">LE</div>
+      <div>
+        <h1>App de Lengua Española — Practica</h1>
+        <div class="small">Ortografía · Sinónimos · Acentuación · Comprensión lectora</div>
+      </div>
+    </header>
+
+    <div class="tabs" role="tablist">
+      <div class="tab active" data-tab="ortografia">Ortografía</div>
+      <div class="tab" data-tab="sinonimos">Sinónimos / Antónimos</div>
+      <div class="tab" data-tab="acentos">Acentuación</div>
+      <div class="tab" data-tab="lectura">Comprensión lectora</div>
+    </div>
+
+    <div id="main" class="card">
+      <!-- contenido dinámico -->
+    </div>
+
+    <footer>Guarda esta página como <strong>index.html</strong> y ábrela en tu navegador. ¿Quieres exportar ejercicios o añadir perfiles de alumnos?</footer>
+  </div>
+
+<script>
+// Datos de pruebas
+const DB = {
+  ortografia: [
+    {correct:'había', wrong:'habia', hint:'lleva tilde por ser palabra esdrújula? No — revisa sílaba tónica'},
+    {correct:'canción', wrong:'cancion'},
+    {correct:'rápido', wrong:'rapido'},
+  ],
+  sinonimos: [
+    {word:'feliz', options:['contento','triste'], correct:'contento'},
+    {word:'rápido', options:['veloz','lento'], correct:'veloz'},
+    {word:'comenzar', options:['iniciar','terminar'], correct:'iniciar'},
+  ],
+  acentos: [
+    {word:'cancion', display:'canción', correct:'aguda'},
+    {word:'arbol', display:'árbol', correct:'llana'},
+    {word:'telefono', display:'teléfono', correct:'esdrújula'},
+  ],
+  lecturas: [
+    {text:'María encontró un perro pequeño en el parque y decidió buscar a su dueño.', q:'¿Qué encontró María?', options:['Un perro','Un gato'], correct:'Un perro'},
+    {text:'El niño leyó un libro en la biblioteca por la tarde.', q:'¿Dónde leyó el libro?', options:['En la escuela','En la biblioteca'], correct:'En la biblioteca'},
+  ]
+}
+
+// Estado
+let state = {tab:'ortografia', index:0, score:0, attempts:0}
+
+function $(sel, ctx=document) {return ctx.querySelector(sel)}
+function $all(sel, ctx=document) {return Array.from(ctx.querySelectorAll(sel))}
+
+// Inicializar pestañas
+$all('.tab').forEach(t => t.addEventListener('click', () => {
+  $all('.tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  state.tab = t.dataset.tab; state.index = 0; render();
+}))
+
+// Render principal
+function render(){
+  const main = $('#main');
+  main.innerHTML = '';
+  if(state.tab === 'ortografia') renderOrtografia(main);
+  if(state.tab === 'sinonimos') renderSinonimos(main);
+  if(state.tab === 'acentos') renderAcentos(main);
+  if(state.tab === 'lectura') renderLectura(main);
+}
+
+// Helpers
+function setFeedback(container, ok, text){
+  const f = document.createElement('div'); f.className='feedback';
+  f.style.color = ok ? 'var(--success)' : 'var(--danger)';
+  f.textContent = text; container.appendChild(f);
+}
+
+function renderScore(container){
+  const s = document.createElement('div'); s.className='score';
+  s.textContent = `Puntuación: ${state.score} / ${state.attempts}`;
+  container.appendChild(s);
+}
+
+// ORTOGRAFÍA
+function renderOrtografia(target){
+  const data = DB.ortografia; const i = state.index % data.length; const item = data[i];
+  const h = document.createElement('div');
+  h.innerHTML = `<h2>Elige la forma correcta</h2><p class="small">Selecciona la palabra escrita correctamente</p>`;
+  const choices = document.createElement('div'); choices.className='choices';
+  const opts = [item.correct, item.wrong].sort(()=>Math.random()-0.5);
+  opts.forEach(opt=>{
+    const b = document.createElement('button'); b.className='choice'; b.textContent = opt;
+    b.onclick = ()=>{
+      state.attempts++;
+      if(opt===item.correct){state.score++; setFeedback(target,true,'¡Correcto!');}
+      else setFeedback(target,false,`Incorrecto — la forma correcta es "${item.correct}"`);
+      setTimeout(()=>{state.index++; render();},900);
+    };
+    choices.appendChild(b);
+  });
+  h.appendChild(choices);
+  renderScore(h);
+  target.appendChild(h);
+}
+
+// SINÓNIMOS
+function renderSinonimos(target){
+  const data = DB.sinonimos; const i = state.index % data.length; const q = data[i];
+  const h = document.createElement('div'); h.innerHTML = `<h2>Selecciona el sinónimo de <strong>${q.word}</strong></h2>`;
+  const choices = document.createElement('div'); choices.className='choices';
+  q.options.forEach(opt=>{
+    const b = document.createElement('button'); b.className='choice'; b.textContent = opt;
+    b.onclick = ()=>{
+      state.attempts++;
+      if(opt===q.correct){state.score++; setFeedback(target,true,'¡Muy bien!');}
+      else setFeedback(target,false,'Respuesta incorrecta');
+      setTimeout(()=>{state.index++; render();},900);
+    };
+    choices.appendChild(b);
+  });
+  h.appendChild(choices);
+  renderScore(h);
+  target.appendChild(h);
+}
+
+// ACENTUACIÓN
+function renderAcentos(target){
+  const data = DB.acentos; const i = state.index % data.length; const q = data[i];
+  const h = document.createElement('div'); h.innerHTML = `<h2>Clasifica la palabra: <span style="font-weight:700">${q.display}</span></h2><p class="small">Elige si es aguda, llana o esdrújula</p>`;
+  const opts = ['aguda','llana','esdrújula'];
+  const choices = document.createElement('div'); choices.className='choices';
+  opts.forEach(opt=>{
+    const b = document.createElement('button'); b.className='choice'; b.textContent = opt.charAt(0).toUpperCase()+opt.slice(1);
+    b.onclick = ()=>{
+      state.attempts++;
+      if(opt===q.correct){state.score++; setFeedback(target,true,'Correcto');}
+      else setFeedback(target,false,`Incorrecto — es ${q.correct}`);
+      setTimeout(()=>{state.index++; render();},900);
+    };
+    choices.appendChild(b);
+  });
+  h.appendChild(choices);
+  renderScore(h);
+  target.appendChild(h);
+}
+
+// LECTURA
+function renderLectura(target){
+  const data = DB.lecturas; const i = state.index % data.length; const q = data[i];
+  const h = document.createElement('div'); h.innerHTML = `<h2>Lee el texto y responde</h2><p class="small">Lee con atención</p>`;
+  const txt = document.createElement('div'); txt.style.background='#f8fafc'; txt.style.padding='12px'; txt.style.borderRadius='8px'; txt.style.marginTop='8px'; txt.textContent = q.text;
+  h.appendChild(txt);
+  const prompt = document.createElement('div'); prompt.className='choices'; prompt.style.marginTop='10px';
+  q.options.forEach(opt=>{
+    const b = document.createElement('button'); b.className='choice'; b.textContent = opt;
+    b.onclick = ()=>{
+      state.attempts++;
+      if(opt===q.correct){state.score++; setFeedback(target,true,'¡Bien!');}
+     
+  h.appendChild(prompt);
+  renderScore(h);
+  target.appendChild(h);
+}
+
+// Atajos: restablecer puntuación y compartir ejercicio
+function addControls(){
+  const footer = document.createElement('div'); footer.className='controls';
+  const reset = document.createElement('button'); reset.className='btn secondary'; reset.textContent='Restablecer puntuación';
+  reset.onclick = ()=>{state.score=0; state.attempts=0; state.index=0; render();};
+  const exportBtn = document.createElement('button'); exportBtn.className='btn'; exportBtn.textContent='Copiar ejercicio actual';
+  exportBtn.onclick = ()=>{navigator.clipboard.writeText(JSON.stringify(DB[state.tab] || [])).then(()=> alert('Ejercicio copiado al portapapeles'))};
+  footer.appendChild(reset); footer.appendChild(exportBtn);
+  document.body.querySelector('.wrap').appendChild(footer);
+}
+
+// Ejecutar
+render(); addControls();
+</script>
+</body>
+</html>
+ else setFeedback(target,false,'Incorrecto');
+      setTimeout(()=>{state.index++; render();},900);
+    };
+    prompt.appendChild(b);
+  });
